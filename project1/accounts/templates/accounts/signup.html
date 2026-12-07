@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+
+{% block title %}Sign Up{% endblock %}
+
+{% block content %}
+<section class="bg-stone-50 py-16 px-4 sm:px-6 lg:px-8 min-h-[70vh] flex items-center">
+  <div class="max-w-md w-full mx-auto">
+
+    <!-- Header -->
+    <div class="text-center mb-8">
+      <span class="text-amber-600 font-semibold tracking-wider uppercase text-sm">
+        Get Started
+      </span>
+      <h1 class="mt-1 text-3xl font-extrabold text-stone-900 tracking-tight">
+        Create Your Account
+      </h1>
+      <p class="mt-2 text-sm text-stone-500">
+        Sign up with your email and password to get started.
+      </p>
+    </div>
+
+    <!-- Signup Card -->
+    <div class="bg-white rounded-2xl border border-stone-200 p-6 sm:p-8 shadow-sm">
+      {% if form.non_field_errors %}
+        <div class="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+          {% for error in form.non_field_errors %}
+            <p>{{ error }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if messages %}
+        <div class="mb-5 space-y-2">
+          {% for message in messages %}
+            <div class="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" action="" class="space-y-5">
+        {% csrf_token %}
+
+        <!-- Email Field -->
+        <div>
+          <label for="id_email" class="block text-sm font-semibold text-stone-800 mb-1.5">
+            Email Address
+          </label>
+          <input
+            type="email"
+            id="id_email"
+            name="email"
+            value="{{ form.email.value|default:'' }}"
+            required
+            autocomplete="email"
+            placeholder="you@example.com"
+            class="w-full rounded-xl border border-stone-300 bg-stone-50/60 px-4 py-2.5 text-sm text-stone-900 placeholder-stone-400 focus:bg-white focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 transition-all"
+          />
+          {% if form.email.errors %}
+            <p class="mt-1.5 text-xs text-red-600">{{ form.email.errors.0 }}</p>
+          {% endif %}
+        </div>
+
+        <!-- Password Field with Eye Toggle -->
+        <div>
+          <label for="id_password" class="block text-sm font-semibold text-stone-800 mb-1.5">
+            Password
+          </label>
+          <div class="relative">
+            <input
+              type="password"
+              id="id_password"
+              name="password"
+              required
+              autocomplete="new-password"
+              placeholder="Create a password"
+              class="w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-4 pr-11 py-2.5 text-sm text-stone-900 placeholder-stone-400 focus:bg-white focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 transition-all"
+            />
+            <button
+              type="button"
+              onclick="togglePasswordVisibility('id_password', 'eye-open-1', 'eye-closed-1')"
+              aria-label="Toggle password visibility"
+              class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+            >
+              <svg id="eye-open-1" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              <svg id="eye-closed-1" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+              </svg>
+            </button>
+          </div>
+          {% if form.password.errors %}
+            <p class="mt-1.5 text-xs text-red-600">{{ form.password.errors.0 }}</p>
+          {% endif %}
+        </div>
+
+        <!-- Confirm Password Field with Eye Toggle -->
+        <div>
+          <label for="id_confirm_password" class="block text-sm font-semibold text-stone-800 mb-1.5">
+            Confirm Password
+          </label>
+          <div class="relative">
+            <input
+              type="password"
+              id="id_confirm_password"
+              name="confirm_password"
+              required
+              autocomplete="new-password"
+              placeholder="Re-enter your password"
+              class="w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-4 pr-11 py-2.5 text-sm text-stone-900 placeholder-stone-400 focus:bg-white focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 transition-all"
+            />
+            <button
+              type="button"
+              onclick="togglePasswordVisibility('id_confirm_password', 'eye-open-2', 'eye-closed-2')"
+              aria-label="Toggle confirm password visibility"
+              class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+            >
+              <svg id="eye-open-2" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              <svg id="eye-closed-2" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+              </svg>
+            </button>
+          </div>
+          {% if form.confirm_password.errors %}
+            <p class="mt-1.5 text-xs text-red-600">{{ form.confirm_password.errors.0 }}</p>
+          {% endif %}
+        </div>
+
+        <!-- Submit Button -->
+        <button
+          type="submit"
+          class="w-full inline-flex items-center justify-center bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl shadow-sm transition-all cursor-pointer"
+        >
+          Create Account
+        </button>
+      </form>
+
+      <!-- Bottom Login Link -->
+      <div class="mt-6 pt-5 border-t border-stone-100 text-center">
+        <p class="text-sm text-stone-500">
+          Already have an account?
+          <a href="{% url 'login' %}" class="font-semibold text-amber-600 hover:text-amber-700 transition-colors">
+            Log In
+          </a>
+        </p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<script>
+  function togglePasswordVisibility(inputId, openIconId, closedIconId) {
+    const input = document.getElementById(inputId);
+    const eyeOpen = document.getElementById(openIconId);
+    const eyeClosed = document.getElementById(closedIconId);
+
+    if (!input) return;
+
+    const isPassword = input.type === "password";
+    input.type = isPassword ? "text" : "password";
+    eyeOpen.classList.toggle("hidden", isPassword);
+    eyeClosed.classList.toggle("hidden", !isPassword);
+  }
+</script>
+{% endblock %}

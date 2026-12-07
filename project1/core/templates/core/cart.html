@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+
+{% block title %}Your Cart{% endblock %}
+
+{% block content %}
+<section class="bg-stone-50 py-16 px-4 sm:px-6 lg:px-8 min-h-[70vh]">
+  <div class="max-w-4xl mx-auto">
+
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-10">
+      <div>
+        <span class="text-amber-600 font-semibold tracking-wider uppercase text-sm">
+          Your Order
+        </span>
+        <h1 class="mt-1 text-3xl font-extrabold text-stone-900 tracking-tight">
+          Selected Dishes
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-3 self-start sm:self-auto">
+        <a
+          href="{% url 'hotel-menu' table_id %}"
+          class="text-sm font-medium text-stone-700 hover:text-stone-900 bg-white hover:bg-stone-100 border border-stone-200 px-4 py-2 rounded-lg transition-colors"
+        >
+          &larr; Explore Menu
+        </a>
+
+        <button
+          type="button"
+          onclick="clearCart()"
+          id="clear-cart-btn"
+          class="hidden text-sm font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-4 py-2 rounded-lg transition-colors cursor-pointer"
+        >
+          Clear All
+        </button>
+      </div>
+    </div>
+
+    <!-- Cart Items Container -->
+    <div id="cart-items-container" class="space-y-4"></div>
+
+    <!-- Total Summary & Checkout Button -->
+    <div id="cart-summary" class="hidden mt-8 bg-white rounded-2xl border border-stone-200 p-6 shadow-sm">
+      <div class="flex items-center justify-between pb-5 border-b border-stone-100">
+        <div>
+          <p class="text-sm text-stone-500">Total Amount</p>
+          <p class="text-xs text-stone-400 mt-0.5">Prepared fresh to order</p>
+        </div>
+        <div class="text-2xl font-extrabold text-amber-600">
+          $<span id="cart-total">0.00</span>
+        </div>
+      </div>
+
+      <div class="mt-5 flex justify-end">
+        <button
+          type="button"
+          id="checkout-btn"
+          onclick="postOrder()"
+          class="inline-flex items-center justify-center bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl shadow-sm transition-all cursor-pointer"
+        >
+          Proceed to Checkout
+        </button>
+
+        <script>
+          async function postOrder() {
+            const selectedDishes = JSON.parse(localStorage.getItem("selectedDishes") || "[]");
+            const urlTableId = new URLSearchParams(window.location.search).get("table_id");
+            const serverTableId = "{{ table_id|default:'' }}";
+            const table_id = urlTableId || serverTableId || localStorage.getItem("table_id") || "";
+
+            if (table_id) {
+              localStorage.setItem("table_id", table_id);
+            }
+
+            const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]")?.value ||
+              document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1] || "";
+
+            const checkoutBtn = document.getElementById("checkout-btn");
+            checkoutBtn.disabled = true;
+            checkoutBtn.innerText = "Placing Order...";
+
+            try {
+              const response = await fetch("/orders/", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-CSRFToken": decodeURIComponent(csrfToken),
+                },
+                body: JSON.stringify({
+                  selectedDishes: selectedDishes,
+                  table_id: table_id,
+                }),
+              });
+
+              if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                alert(errData.error || "Failed to place order.");
+                checkoutBtn.disabled = false;
+                checkoutBtn.innerText = "Proceed to Checkout";
+                return;
+              }
+
+              checkoutBtn.innerText = "Ordered";
+              clearCart();
+              window.location.href = "{% url 'hotel-menu' table_id %}";
+            } catch (err) {
+              console.error("Order error:", err);
+              alert("Network error while placing order.");
+              checkoutBtn.disabled = false;
+              checkoutBtn.innerText = "Proceed to Checkout";
+            }
+          }
+        </script>
+      </div>
+    </div>
+
+    <!-- Empty Cart State -->
+    <div id="empty-cart-state" class="hidden text-center py-14 px-6 bg-white rounded-2xl border border-dashed border-stone-300">
+      <p class="text-stone-600 text-lg font-medium">Your cart is currently empty.</p>
+      <p class="text-stone-400 text-sm mt-1">Head back to the menu and click + Add on dishes you like.</p>
+      <a
+        href="{% url 'hotel-menu' table_id %}"
+        class="mt-6 inline-flex items-center justify-center bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-semibold text-sm px-6 py-3 rounded-xl shadow-sm transition-all"
+      >
+        Explore Menu
+      </a>
+    </div>
+
+  </div>
+</section>
+
+<script>
+  function getSavedDishes() {
+    return JSON.parse(localStorage.getItem("selectedDishes") || "[]").map((dish) => ({
+      id: dish.id,
+      name: dish.name,
+      price: parseFloat(dish.price) || 0,
+      quantity: Math.max(1, parseInt(dish.quantity, 10) || 1)
+    }));
+  }
+
+  function saveDishes(dishes) {
+    localStorage.setItem("selectedDishes", JSON.stringify(dishes));
+    if (typeof updateNavCartCount === "function") {
+      updateNavCartCount();
+    }
+  }
+
+  function changeQuantity(index, delta) {
+    const dishes = getSavedDishes();
+    if (!dishes[index]) return;
+
+    const nextQty = dishes[index].quantity + delta;
+    if (nextQty <= 0) {
+      dishes.splice(index, 1);
+    } else {
+      dishes[index].quantity = nextQty;
+    }
+
+    saveDishes(dishes);
+    renderCart();
+  }
+
+  function removeDish(index) {
+    const dishes = getSavedDishes();
+    dishes.splice(index, 1);
+    saveDishes(dishes);
+    renderCart();
+  }
+
+  function clearCart() {
+    saveDishes([]);
+    renderCart();
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function renderCart() {
+    const dishes = getSavedDishes();
+    const container = document.getElementById("cart-items-container");
+    const summary = document.getElementById("cart-summary");
+    const emptyState = document.getElementById("empty-cart-state");
+    const clearBtn = document.getElementById("clear-cart-btn");
+    const totalEl = document.getElementById("cart-total");
+
+    container.innerHTML = "";
+
+    if (dishes.length === 0) {
+      summary.classList.add("hidden");
+      clearBtn.classList.add("hidden");
+      emptyState.classList.remove("hidden");
+      return;
+    }
+
+    emptyState.classList.add("hidden");
+    summary.classList.remove("hidden");
+    clearBtn.classList.remove("hidden");
+
+    let total = 0;
+
+    dishes.forEach((dish, index) => {
+      const subtotal = dish.price * dish.quantity;
+      total += subtotal;
+
+      const row = document.createElement("div");
+      row.className = "bg-white rounded-xl border border-stone-200/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+      row.innerHTML = `
+        <div>
+          <h2 class="text-lg font-bold text-stone-900">${escapeHtml(dish.name)}</h2>
+          <p class="text-sm text-stone-500 mt-0.5">
+            $${dish.price.toFixed(2)} each &middot;
+            <span class="font-semibold text-amber-600">$${subtotal.toFixed(2)}</span>
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3 self-end sm:self-auto">
+          <div class="inline-flex items-center border border-stone-200 rounded-lg bg-stone-50">
+            <button
+              type="button"
+              onclick="changeQuantity(${index}, -1)"
+              aria-label="Decrease quantity"
+              class="px-3 py-1.5 text-stone-700 hover:bg-stone-200/70 rounded-l-lg font-bold transition-colors cursor-pointer"
+            >
+              -
+            </button>
+            <span class="px-3.5 py-1.5 text-sm font-bold text-stone-900 min-w-[2.5rem] text-center">
+              ${dish.quantity}
+            </span>
+            <button
+              type="button"
+              onclick="changeQuantity(${index}, 1)"
+              aria-label="Increase quantity"
+              class="px-3 py-1.5 text-stone-700 hover:bg-stone-200/70 rounded-r-lg font-bold transition-colors cursor-pointer"
+            >
+              +
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onclick="removeDish(${index})"
+            class="text-sm font-medium text-stone-500 hover:text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+          >
+            Remove
+          </button>
+        </div>
+      `;
+      container.appendChild(row);
+    });
+
+    totalEl.textContent = total.toFixed(2);
+  }
+
+  document.addEventListener("DOMContentLoaded", renderCart);
+</script>
+{% endblock %}

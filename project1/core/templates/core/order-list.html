@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}Your Orders{% endblock %}
+
+{% block content %}
+<section class="bg-stone-50 py-16 px-4 sm:px-6 lg:px-8 min-h-[70vh]">
+  <div class="max-w-4xl mx-auto">
+
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-10">
+      <div>
+        <span class="text-amber-600 font-semibold tracking-wider uppercase text-sm">
+          Order History
+        </span>
+        <h1 class="mt-1 text-3xl font-extrabold text-stone-900 tracking-tight">
+          Placed Orders
+        </h1>
+        {% if table_id %}
+          <p class="text-sm text-stone-500 mt-1">Table {{ table_id }}</p>
+        {% endif %}
+      </div>
+
+      <div class="flex items-center gap-3 self-start sm:self-auto">
+        {% if table_id %}
+          <a
+            href="{% url 'hotel-menu' table_id %}"
+            class="text-sm font-medium text-stone-700 hover:text-stone-900 bg-white hover:bg-stone-100 border border-stone-200 px-4 py-2 rounded-lg transition-colors"
+          >
+            &larr; Explore Menu
+          </a>
+        {% else %}
+          <a
+            href="{% url 'hotel-menu' %}"
+            class="text-sm font-medium text-stone-700 hover:text-stone-900 bg-white hover:bg-stone-100 border border-stone-200 px-4 py-2 rounded-lg transition-colors"
+          >
+            &larr; Explore Menu
+          </a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if orders %}
+      <!-- Orders List -->
+      <div class="space-y-6">
+        {% for order in orders %}
+          <div
+            data-order-id="{{ order.id }}"
+            class="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm"
+          >
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-stone-100">
+              <div>
+                <h2 class="text-lg font-bold text-stone-900">
+                  Order #{{ order.id }}
+                </h2>
+                {% if order.status %}
+                  <p class="text-sm text-stone-500 mt-0.5">
+                    Status: <span data-order-status class="font-semibold text-stone-800">{{ order.get_status_display }}</span>
+                  </p>
+                {% endif %}
+                <p class="text-sm text-stone-500 mt-0.5">
+                  Order Items: {{ order.order_items.count }}
+                </p>
+                <p class="text-xs text-stone-400 mt-0.5">
+                  {% if order.table %}Table {{ order.table.name }} &middot; {% endif %}
+                  {% if order.created_at %}{{ order.created_at|date:"M d, Y - h:i A" }}{% endif %}
+                </p>
+              </div>
+              <div class="text-xl font-extrabold text-amber-600">
+                ${{ order.total|floatformat:2 }}
+
+                {% if order.payment.status != 'completed' %}
+                 <form method="post" action="{% url 'payment' %}" class="ml-4">
+                  
+                      {% csrf_token %}
+                       <input type="hidden" name="order_id" value="{{ order.id }}">
+                      <button
+                        type="submit"
+                       
+                        class="text-red-600 hover:text-red-700 bg-green-50 hover:bg-green-100 border border-green-200 px-3 py-1 rounded-lg transition-colors text-sm"
+                      >
+                        Pay Now
+                      </button>
+
+                  </form>
+                {% endif %}
+                 {% if order.payment.status == 'completed' %}
+                  <span class="text-green-600 bg-green-50 border border-green-200 px-3 py-1 rounded-lg text-sm">
+                    Paid
+                  </span>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Order Items -->
+            {% if order.order_items.all %}
+              <div class="mt-4 divide-y divide-stone-100">
+                {% for item in order.order_items.all %}
+                  <div class="py-3 flex items-center justify-between gap-4">
+                    <div>
+                      <p class="text-sm font-semibold text-stone-800">
+                        {{ item.menu_item.name }}
+                      </p>
+                      <p class="text-xs text-stone-500 mt-0.5">
+                        ${{ item.menu_item.price|floatformat:2 }} &times; {{ item.quantity }}
+                      </p>
+                    </div>
+                    <span class="text-sm font-bold text-stone-900">
+                      ${{ item.total_price|floatformat:2 }}
+                    </span>
+                   
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <!-- Empty Orders State -->
+      <div class="text-center py-14 px-6 bg-white rounded-2xl border border-dashed border-stone-300">
+        <p class="text-stone-600 text-lg font-medium">No orders placed yet.</p>
+        <p class="text-stone-400 text-sm mt-1">Head back to the menu to add dishes and place an order.</p>
+        {% if table_id %}
+          <a
+            href="{% url 'hotel-menu' table_id %}"
+            class="mt-6 inline-flex items-center justify-center bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-semibold text-sm px-6 py-3 rounded-xl shadow-sm transition-all"
+          >
+            Explore Menu
+          </a>
+        {% else %}
+          <a
+            href="{% url 'hotel-menu' %}"
+            class="mt-6 inline-flex items-center justify-center bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-semibold text-sm px-6 py-3 rounded-xl shadow-sm transition-all"
+          >
+            Explore Menu
+          </a>
+        {% endif %}
+      </div>
+    {% endif %}
+
+  </div>
+</section>
+
+<script>
+  const STATUS_LABELS = {
+    p: "Preparing",
+    r: "Ready",
+    s: "Served",
+  };
+
+  async function refreshOrderStatuses() {
+    const orderCards = document.querySelectorAll("[data-order-id]");
+    if (!orderCards.length) return;
+
+    await Promise.all(
+      Array.from(orderCards).map(async (card) => {
+        const orderId = card.dataset.orderId;
+        const statusEl = card.querySelector("[data-order-status]");
+        if (!orderId || !statusEl) return;
+
+        try {
+          const response = await fetch(`/orders/status/${encodeURIComponent(orderId)}/`, {
+            cache: "no-store",
+          });
+          if (!response.ok) return;
+
+          const data = await response.json();
+          if (data.status !== undefined) {
+            statusEl.textContent = STATUS_LABELS[data.status] || data.status;
+          }
+        } catch (err) {
+          console.error(`Failed to refresh status for order ${orderId}:`, err);
+        }
+      })
+    );
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    refreshOrderStatuses();
+    setInterval(refreshOrderStatuses, 5000);
+  });
+</script>
+{% endblock %}
