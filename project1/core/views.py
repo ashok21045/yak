@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from django.shortcuts import render
 from django.http import HttpResponse
 
-from yak.project1.project1 import settings
+from django.conf import settings
 from .models import MenuItem, Payment, Table, Order, OrderItem
 from .templates import core
 from django.contrib import messages
@@ -97,82 +97,100 @@ def order_status_view(request, order_id):
     return JsonResponse({'order_id': order_id, 'status': order.status})
 
 def payment_view(request):
-    if request.method == 'POST':
-        order_id = request.POST.get('order_id')
-        try:
-            order = Order.objects.get(id=order_id)
-        except Order.DoesNotExist:
-            messages.error(request, "Order not found.")
-            return redirect('orders')
+    if request.method != 'POST':
+        return redirect('orders')
 
-        payment , created = Payment.objects.get_or_create(order=order, defaults={'amount': int(order.total * 100)})
+    order_id = request.POST.get('order_id')
+    try:
+        order = Order.objects.get(id=order_id)
+    except (Order.DoesNotExist, ValueError, TypeError):
+        messages.error(request, "Order not found.")
+        return redirect('orders')
 
-                
-        url = "https://dev.khalti.com/api/v2/epayment/initiate/"
+    amount_in_paisa = int(round(order.total * 100))
+    payment, created = Payment.objects.get_or_create(
+        order=order,
+        defaults={'amount': amount_in_paisa},
+    )
+    if not created and payment.status != Payment.STATUS.COMPLETED:
+        payment.amount = amount_in_paisa
 
-        return_url = request.build_absolute_uri(reverse('payment-confirm'))
-        print(return_url)
+    url = "https://dev.khalti.com/api/v2/epayment/initiate/"
+    return_url = request.build_absolute_uri(reverse('payment-confirm'))
 
-        payload = json.dumps({
-            "return_url": return_url,
-            "website_url": "https://example.com/",
-            "amount": str(payment.amount),
-            "purchase_order_id": str(payment.id),
-            "purchase_order_name": "test",
-            "customer_info": {
+    payload = {
+        "return_url": return_url,
+        "website_url": request.build_absolute_uri('/'),
+        "amount": payment.amount,
+        "purchase_order_id": str(payment.id),
+        "purchase_order_name": f"Order #{order.id}",
+        "customer_info": {
             "name": "Ram Bahadur",
             "email": "test@khalti.com",
-            "phone": "9800000001"
-            }
-        })
-        headers = {
-            'Authorization': f'Key {settings.KHALTI_SECRET_KEY}',
-            'Content-Type': 'application/json',
-        }
+            "phone": "9800000001",
+        },
+    }
+    headers = {
+        'Authorization': f'Key {settings.KHALTI_SECRET_KEY}',
+        'Content-Type': 'application/json',
+    }
 
-        response = requests.request("POST", url, headers=headers, data=payload)
-
+    try:
+        response = requests.post(url, headers=headers, json=payload, timeout=15)
+        response.raise_for_status()
         data = response.json()
-        payment.pidx = data.get('pidx')
-        payment.save()
+    except requests.RequestException:
+        messages.error(request, "Unable to connect to payment gateway.")
+        return redirect('orders')
 
-        return redirect(data.get('payment_url'))
+    payment_url = data.get('payment_url')
+    pidx = data.get('pidx')
+    if not payment_url or not pidx:
+        messages.error(request, "Failed to initiate payment.")
+        return redirect('orders')
 
+    payment.pidx = pidx
+    payment.save()
+    return redirect(payment_url)
 
 
 def payment_confirm_view(request):
-    print("Payment confirmation received with GET parameters:", request.GET)
+    pidx = request.GET.get('pidx')
+    if not pidx:
+        messages.error(request, "Missing payment identifier.")
+        return redirect('orders')
+
     url = "https://dev.khalti.com/api/v2/epayment/lookup/"
-    payload = json.dumps({
-        "pidx": request.GET.get('pidx'),
-        })
     headers = {
-                'Authorization': f'Key {settings.KHALTI_SECRET_KEY}',
-                'Content-Type': 'application/json',
+        'Authorization': f'Key {settings.KHALTI_SECRET_KEY}',
+        'Content-Type': 'application/json',
     }
 
-    response = requests.request("POST", url, headers=headers, data=payload)
-    data = response.json()
-    amount = data.get('total_amount')
-    status = data.get('status')
-    pidx = data.get('pidx')
     try:
-        payment = Payment.objects.get(pidx=pidx)
+        response = requests.post(url, headers=headers, json={"pidx": pidx}, timeout=15)
+        response.raise_for_status()
+        data = response.json()
+    except requests.RequestException:
+        messages.error(request, "Could not verify payment status.")
+        return redirect('orders')
+
+    lookup_pidx = data.get('pidx') or pidx
+    total_amount = data.get('total_amount')
+    khalti_status = data.get('status')
+
+    try:
+        payment = Payment.objects.get(pidx=lookup_pidx)
     except Payment.DoesNotExist:
         messages.error(request, "Payment record not found.")
+        return redirect('orders')
 
-
+    if khalti_status == 'Completed' and total_amount == payment.amount:
+        payment.status = Payment.STATUS.COMPLETED
+        payment.save()
+        messages.success(request, "Payment successful!")
     else:
-        if status == 'Completed' and amount == payment.amount:
-            status = Payment.STATUS.COMPLETED
-            payment.save()
+        payment.status = Payment.STATUS.FAILED
+        payment.save()
+        messages.error(request, "Payment failed. Please try again.")
 
-            messages.success(request, "Payment successful!")
-
-        else:
-            status = Payment.STATUS.FAILED
-            payment.save()
-            messages.error(request, "Payment failed. Please try again.")
-        
     return redirect('orders')
-
